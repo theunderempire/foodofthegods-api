@@ -9,6 +9,7 @@ var debug = require("debug")("foodofthegods-api:server");
 var https = require("https");
 var http = require("http");
 var fs = require("fs");
+var websockets = require("../websockets");
 
 var ENV_PROD = "production";
 
@@ -50,6 +51,7 @@ if (env === ENV_PROD) {
 server.listen(port);
 server.on("error", onError);
 server.on("listening", onListening);
+websockets(server);
 
 /**
  * Normalize a port into a number, string, or false.
