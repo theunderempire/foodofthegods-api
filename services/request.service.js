@@ -4,7 +4,7 @@ var RequestService = function () {
   this.printMsg = printMsg;
   this.returnUnauthorized = returnUnauthorized;
 
-  // Validates that the user making the request is the user whose informatioin
+  // Validates that the user making the request is the user whose information
   // they are requesting
   function checkUser(req, id) {
     return id === req.decoded.username;

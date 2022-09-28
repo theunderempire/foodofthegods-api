@@ -1,6 +1,12 @@
+var app = require('../fotg');
+var jwt = require('jsonwebtoken');
+var queryString = require('query-string');
 const WebSocket = require('ws');
+var IngredientService = require('../services/ingredients.service');
+var ingredientService = new IngredientService();
 
 const websockets = (expressServer) => {
+  const users = [];
   const websocketServer = new WebSocket.Server({
     noServer: true,
     path: '/websockets',
@@ -12,38 +18,72 @@ const websockets = (expressServer) => {
     });
   });
 
-  websocketServer.on(
-    'connection',
-    (websocketConnection, connectionRequest) => {
-      const [_path, params] = connectionRequest?.url?.split('?');
+  websocketServer.on('connection', (websocketConnection, connectionRequest) => {
+    const [_path, params] = connectionRequest?.url?.split('?');
+    const connectionParams = params ? queryString.parse(params) : {};
+    websocketConnection.userId = connectionParams.userId;
 
-      const connectionParams = params ? queryString.parse(params) : {};
+    websocketConnection.on('message', (message) => {
+      let req;
+      const data = JSON.parse(message);
+      const token = data.token;
+      // const model = {
+      //   token: string;
+      //   list: UserIngredientListDto;
+      // };
 
-      // NOTE: connectParams are not used here but good to understand how to get
-      // to them if you need to pass data with the connection to identify it (e.g., a userId).
-      console.log(connectionParams);
+      jwt.verify(token, app.get('superSecret'), function (err, decoded) {
+        if (err) {
+          message.client.send({ msg: 'invalid token' });
+        } else {
+          let client = null;
+          const clientIterator = websocketServer.clients.values();
 
-      websocketConnection.on('message', (message) => {
-        const data = JSON.parse(message).content;
-        console.log(data);
-
-        websocketServer.clients.forEach((client) => {
-          if (client.readyState === WebSocket.OPEN) {
-            console.log(`sending back: ${data}`);
-            client.send(
-              Buffer.from(
-                JSON.stringify({
-                  source: 'server',
-                  content: `You sent: ${data}`,
-                }),
-              ),
-              { binary: false },
-            );
+          for (const v of clientIterator) {
+            if (v.userId === decoded.username) {
+              client = v;
+              break;
+            }
           }
-        });
+
+          decodedInfo = decoded;
+          req = {
+            decoded: decoded,
+            params: {
+              userId: decoded.username,
+            },
+          };
+
+          ingredientService.getIngredientListForWSUser(
+            req,
+            app.db,
+            function (response) {
+              client.send(response);
+            }
+          );
+        }
       });
-    },
-  );
+
+      // if (data === []) {
+      //   ingredientService.getIngredientListForUser()
+      // }
+
+      // websocketServer.clients.forEach((client) => {
+      //   if (client.readyState === WebSocket.OPEN) {
+      //     console.log(`sending back: ${data}`);
+      //     client.send(
+      //       Buffer.from(
+      //         JSON.stringify({
+      //           source: 'server',
+      //           content: `You sent: ${data}`,
+      //         }),
+      //       ),
+      //       { binary: false },
+      //     );
+      //   }
+      // });
+    });
+  });
 
   return websocketServer;
 };

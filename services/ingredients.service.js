@@ -4,6 +4,7 @@ var requestService = new RequestService();
 var IngredientService = function () {
   this.addOrUpdateIngredient = addOrUpdateIngredient;
   this.getIngredientListForUser = getIngredientListForUser;
+  this.getIngredientListForWSUser = getIngredientListForWSUser;
 
   // Updates the list for the user with the passed id with the request body
   function addOrUpdateIngredient(req, res) {
@@ -28,6 +29,20 @@ var IngredientService = function () {
     }
   }
 
+  function getIngredientListForWSUser(req, db, callback) {
+    var id = req.params.userId;
+    var collection = getIngredientListCollectionWS(db);
+
+    if (requestService.checkUser(req, id)) {
+      collection.find({ "userId": id }, {}, function (e, docs) {
+        callback(JSON.stringify({ success: true, data: docs }));
+      });
+    } else {
+      callback({ msg: "unauthorized" });
+    }
+  }
+
+  // TODO: Remove this once WS works
   // Returns the ingredient list for a specific user
   function getIngredientListForUser(req, res) {
     var id = req.params.userId;
@@ -45,6 +60,10 @@ var IngredientService = function () {
   // Returns the 'recipelist' collection from the db
   function getIngredientListCollection(req) {
     return requestService.getCollection(req, 'ingredientlist');
+  }
+
+  function getIngredientListCollectionWS(db) {
+    return db.get('ingredientlist')
   }
 };
 
