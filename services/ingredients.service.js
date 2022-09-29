@@ -5,6 +5,7 @@ var IngredientService = function () {
   this.addOrUpdateIngredient = addOrUpdateIngredient;
   this.getIngredientListForUser = getIngredientListForUser;
   this.getIngredientListForWSUser = getIngredientListForWSUser;
+  this.addOrUpdateIngredientWS = addOrUpdateIngredientWS;
 
   // Updates the list for the user with the passed id with the request body
   function addOrUpdateIngredient(req, res) {
@@ -29,13 +30,35 @@ var IngredientService = function () {
     }
   }
 
+  function addOrUpdateIngredientWS(req, db, callback) {
+    var id = req.params.userId;
+    var collection = getIngredientListCollectionWS(db);
+
+    if (requestService.checkUser(req, id)) {
+      collection.update(
+        { "userId": id },
+        {
+          "userId": id,
+          "ingredientList": req.body.ingredientList,
+          "completedList": req.body.completedList
+        },
+        { 'upsert': true },
+        function (err, result) {
+          callback(result);
+        }
+      );
+    } else {
+      callback({ msg: "unauthorized" });
+    }
+  }
+
   function getIngredientListForWSUser(req, db, callback) {
     var id = req.params.userId;
     var collection = getIngredientListCollectionWS(db);
 
     if (requestService.checkUser(req, id)) {
       collection.find({ "userId": id }, {}, function (e, docs) {
-        callback(JSON.stringify({ success: true, data: docs }));
+        callback(JSON.stringify({list: docs[0].ingredientList}));
       });
     } else {
       callback({ msg: "unauthorized" });

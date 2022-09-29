@@ -6,7 +6,6 @@ var IngredientService = require('../services/ingredients.service');
 var ingredientService = new IngredientService();
 
 const websockets = (expressServer) => {
-  const users = [];
   const websocketServer = new WebSocket.Server({
     noServer: true,
     path: '/websockets',
@@ -22,20 +21,15 @@ const websockets = (expressServer) => {
     const [_path, params] = connectionRequest?.url?.split('?');
     const connectionParams = params ? queryString.parse(params) : {};
     websocketConnection.userId = connectionParams.userId;
+    websocketConnection.send(JSON.stringify({ msg: 'connected' }));
 
     websocketConnection.on('message', (message) => {
       let req;
       const data = JSON.parse(message);
       const token = data.token;
-      // const model = {
-      //   token: string;
-      //   list: UserIngredientListDto;
-      // };
 
       jwt.verify(token, app.get('superSecret'), function (err, decoded) {
-        if (err) {
-          message.client.send({ msg: 'invalid token' });
-        } else {
+        if (!err) {
           let client = null;
           const clientIterator = websocketServer.clients.values();
 
@@ -54,36 +48,62 @@ const websockets = (expressServer) => {
             },
           };
 
-          ingredientService.getIngredientListForWSUser(
-            req,
-            app.db,
-            function (response) {
-              client.send(response);
-            }
-          );
+          // Initial list request
+          if (data.init) {
+            console.log('init request');
+            sendCollection(req, app.db, client);
+          }
+          // An update push
+          else {
+            console.log('update request');
+
+            req.body = {
+              ingredientList: data.list,
+              userId: decoded.username,
+              completedList: null,
+            };
+
+            ingredientService.addOrUpdateIngredientWS(
+              req,
+              app.db,
+              function (res) {
+                console.log(res);
+                sendCollectionToAllWithUserId(req, app.db);
+              }
+            );
+          }
         }
       });
-
-      // if (data === []) {
-      //   ingredientService.getIngredientListForUser()
-      // }
-
-      // websocketServer.clients.forEach((client) => {
-      //   if (client.readyState === WebSocket.OPEN) {
-      //     console.log(`sending back: ${data}`);
-      //     client.send(
-      //       Buffer.from(
-      //         JSON.stringify({
-      //           source: 'server',
-      //           content: `You sent: ${data}`,
-      //         }),
-      //       ),
-      //       { binary: false },
-      //     );
-      //   }
-      // });
     });
   });
+
+  function sendCollection(req, db, client) {
+    ingredientService.getIngredientListForWSUser(req, db, function (response) {
+      client.send(response, { binary: false });
+    });
+  }
+
+  function sendCollectionToAllWithUserId(req, db) {
+    ingredientService.getIngredientListForWSUser(req, db, function (response) {
+      const clients = [];
+
+      const clientIterator = websocketServer.clients.values();
+
+      for (const v of clientIterator) {
+        if (v.userId === req.decoded.username) {
+          console.log('client pushed');
+          clients.push(v);
+        }
+      }
+
+      clients.forEach(function (client) {
+        if (client.readyState === WebSocket.OPEN) {
+          console.log('message sent');
+          client.send(response, { binary: false });
+        }
+      });
+    });
+  }
 
   return websocketServer;
 };
